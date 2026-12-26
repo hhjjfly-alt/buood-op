@@ -95,7 +95,29 @@ clone_or_pull https://github.com/pymumu/luci-app-smartdns.git package/luci-app-s
 # 3. 依赖与路径修复（定点，避免全局暴力 sed）
 ##############################################################################
 if [ -f package/smartdns/Makefile ]; then
-    sed -i 's|../../lang/rust/rust-package.mk|$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk|g' package/smartdns/Makefile 2>/dev/null || true
+    # OpenWrt 上游已把 rust-package.mk 从 packages feed 的 lang/rust 移入核心 include/，
+    # pymumu 的 Makefile 仍引用旧路径会导致 make 直接报错。改成与 PassWall 包源相同的
+    # 条件判断：核心有就用核心的，没有才回退旧 feed 路径（兼容旧版 OpenWrt）。
+    python3 - <<'PYEOF'
+import pathlib, re
+p = pathlib.Path("package/smartdns/Makefile")
+s = p.read_text()
+if "RUST_MK_DIR" not in s:
+    s = s.replace("PKG_BUILD_DEPENDS:=PACKAGE_smartdns-ui:rust/host\n", "")
+    s = re.sub(
+        r"include (?:\$\(TOPDIR\)/feeds/packages/lang/rust|\.\./\.\./lang/rust)/rust-package\.mk",
+        "ifneq ($(wildcard $(INCLUDE_DIR)/rust-package.mk),)\n"
+        "  RUST_MK_DIR:=$(INCLUDE_DIR)\n"
+        "else\n"
+        "  RUST_MK_DIR:=$(TOPDIR)/feeds/packages/lang/rust\n"
+        "  PKG_BUILD_DEPENDS+=PACKAGE_smartdns-ui:rust/host\n"
+        "endif\n"
+        "\n"
+        "include $(RUST_MK_DIR)/rust-package.mk",
+        s,
+    )
+    p.write_text(s)
+PYEOF
     if ! grep -q 'DEPENDS.*zlib' package/smartdns/Makefile; then
         sed -i 's/^[[:space:]]*DEPENDS:=/& +zlib /' package/smartdns/Makefile
     fi
