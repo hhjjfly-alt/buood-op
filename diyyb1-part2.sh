@@ -133,6 +133,15 @@ for rust_pkg in shadowsocks-rust shadow-tls; do
         sed -i '/rust-package\.mk$/a CARGO_PKG_ARGS:=' "$rust_makefile"
     fi
 done
+# 同样是新版 rust-package.mk 的变化：二进制默认动态链接 libstd，运行时依赖要写
+# $(RUST_PKG_DEPENDS)（含条件依赖 libstd-rust），旧写法 $(RUST_ARCH_DEPENDS) 只含
+# 架构限制，打包时会报 missing dependencies for libstd-*.so（#147 实测）。
+if [ -f package/passwall-packages/shadowsocks-rust/Makefile ]; then
+    sed -i 's/\$$(RUST_ARCH_DEPENDS)/$$(RUST_PKG_DEPENDS)/g' package/passwall-packages/shadowsocks-rust/Makefile
+fi
+if [ -f package/passwall-packages/shadow-tls/Makefile ] && ! grep -q 'RUST_PKG_DEPENDS' package/passwall-packages/shadow-tls/Makefile; then
+    sed -i 's|^\( *DEPENDS:=.*\)$|\1 $(RUST_PKG_DEPENDS)|' package/passwall-packages/shadow-tls/Makefile
+fi
 
 if [ -f package/luci-app-openclash/Makefile ]; then
     sed -i 's|../../luci.mk|$(TOPDIR)/feeds/luci/luci.mk|g' package/luci-app-openclash/Makefile 2>/dev/null || true
