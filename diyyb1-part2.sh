@@ -123,6 +123,17 @@ PYEOF
     fi
 fi
 
+# OpenWrt 核心新版 rust-package.mk 默认给 cargo 加 --offline --locked，要求包自带
+# vendor 依赖包；PassWall 包源的 shadowsocks-rust/shadow-tls 还没适配，离线找不到
+# aes 等 crate（#146 实测）。清空 CARGO_PKG_ARGS 恢复旧版联网拉取 crates 的行为，
+# GitHub Actions 运行器有网络。等上游适配 vendor 后可删掉这一段。
+for rust_pkg in shadowsocks-rust shadow-tls; do
+    rust_makefile="package/passwall-packages/$rust_pkg/Makefile"
+    if [ -f "$rust_makefile" ] && ! grep -q '^CARGO_PKG_ARGS:=' "$rust_makefile"; then
+        sed -i '/rust-package\.mk$/a CARGO_PKG_ARGS:=' "$rust_makefile"
+    fi
+done
+
 if [ -f package/luci-app-openclash/Makefile ]; then
     sed -i 's|../../luci.mk|$(TOPDIR)/feeds/luci/luci.mk|g' package/luci-app-openclash/Makefile 2>/dev/null || true
     sed -i 's/^PKG_RELEASE:=.*/PKG_RELEASE:=1/' package/luci-app-openclash/Makefile
